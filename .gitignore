@@ -1,0 +1,22 @@
+# Dependencies
+node_modules/
+server/node_modules/
+client/node_modules/
+
+# Environment files (never commit real secrets)
+.env
+server/.env
+client/.env
+.env.local
+server/.env.local
+client/.env.local
+
+# Build outputs
+client/dist/
+build/
+
+# Logs & OS files
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
