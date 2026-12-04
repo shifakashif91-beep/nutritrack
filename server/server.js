@@ -20,6 +20,7 @@ const planRoutes = require('./routes/planRoutes');
 const shoppingListRoutes = require('./routes/shoppingListRoutes');
 const waterRoutes = require('./routes/waterRoutes');
 const adminRoutes = require('./routes/adminRoutes');
+const aiRoutes = require('./routes/aiRoutes');
 
 const app = express();
 
@@ -49,8 +50,17 @@ const authLimiter = rateLimit({
   message: { success: false, code: 'RATE_LIMITED', message: 'Too many authentication attempts. Please wait a few minutes.' },
 });
 
+const aiLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { success: false, code: 'RATE_LIMITED', message: 'Too many NutriAI requests. Please wait a few minutes.' },
+});
+
 app.use('/api', apiLimiter);
 app.use('/api/auth', authLimiter);
+app.use('/api/ai/chat', aiLimiter);
 
 app.get('/api/health', (req, res) => {
   res.json({ success: true, service: 'NutriTrack API', status: 'healthy', timestamp: new Date().toISOString() });
@@ -66,6 +76,7 @@ app.use('/api/plans', planRoutes);
 app.use('/api/shopping-lists', shoppingListRoutes);
 app.use('/api/water', waterRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/ai', aiRoutes);
 
 app.use(notFound);
 app.use(errorHandler);

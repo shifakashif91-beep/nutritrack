@@ -150,3 +150,19 @@ npm run dev
 - **`MongoDB connection error`**: Ensure MongoDB is running locally on port `27017` or update `MONGODB_URI` in `.env`.
 - **`Open Food Facts request timed out`**: External APIs depend on internet connectivity; NutriTrack gracefully falls back to your local MongoDB foods when offline.
 - **Port 5000 or 5173 already in use**: Change `PORT` in `.env` or close the conflicting process.
+
+
+## NutriAI Setup (Google Gemini API)
+
+NutriTrack includes **NutriAI**, a built-in AI nutrition assistant powered by Google's Gemini API.
+
+1. Get a free Gemini API key from [Google AI Studio](https://aistudio.google.com/app/apikey).
+2. Add the following environment variables to your root `.env` file (never commit `.env` to GitHub):
+
+```env
+GEMINI_API_KEY=your_gemini_api_key_here
+GEMINI_MODEL=gemini-3.5-flash-lite
+```
+
+3. Restart the backend server (`npm run dev`).
+4. Open **NutriAI** from the sidebar (`/ai`) to ask questions about your logged meals, goals, added sugar, recipes, and meal ideas. If `GEMINI_API_KEY` is not set, NutriAI displays a setup notice while all other NutriTrack features continue working normally.

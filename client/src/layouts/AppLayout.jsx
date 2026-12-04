@@ -22,6 +22,7 @@ import {
   Moon,
   Leaf,
   Plus,
+  Sparkles,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
@@ -32,6 +33,7 @@ const NAV_GROUPS = [
     title: 'Core Tracking',
     items: [
       { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
+      { to: '/ai', label: 'NutriAI', icon: Sparkles },
       { to: '/calculator', label: 'Meal Calculator', icon: Calculator },
       { to: '/foods', label: 'Food Database', icon: Database },
       { to: '/ingredients', label: 'My Ingredients', icon: Carrot },

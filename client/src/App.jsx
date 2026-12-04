@@ -21,6 +21,7 @@ import { WaterTrackerPage } from './pages/WaterTrackerPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { SettingsPage } from './pages/SettingsPage';
 import { AdminDashboardPage } from './pages/AdminDashboardPage';
+import { NutriAIPage } from './pages/NutriAIPage';
 
 export default function App() {
   return (
@@ -49,6 +50,7 @@ export default function App() {
                   <Route path="/water" element={<WaterTrackerPage />} />
                   <Route path="/profile" element={<ProfilePage />} />
                   <Route path="/settings" element={<SettingsPage />} />
+                  <Route path="/ai" element={<NutriAIPage />} />
 
                   {/* Admin-Only Route */}
                   <Route element={<AdminRoute />}>
