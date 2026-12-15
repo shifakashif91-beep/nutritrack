@@ -76,6 +76,24 @@ const foodSchema = new mongoose.Schema(
       type: nutritionSubSchema,
       required: true,
     },
+    nutritionRange: {
+      low: { type: nutritionSubSchema, default: null },
+      high: { type: nutritionSubSchema, default: null },
+    },
+    isEstimated: {
+      type: Boolean,
+      default: false,
+    },
+    isUncertain: {
+      type: Boolean,
+      default: false,
+    },
+    uncertaintyNote: {
+      type: String,
+      trim: true,
+      maxlength: 300,
+      default: '',
+    },
     densityGPerMl: {
       type: Number,
       min: 0.05,

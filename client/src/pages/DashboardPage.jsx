@@ -104,6 +104,16 @@ export function DashboardPage() {
   };
 
   const totals = daily?.totals || {};
+  const totalRanges = daily?.totalRanges || null;
+  const hasEstimated = Boolean(totalRanges?.hasEstimated);
+  const formatValOrRange = (key, fallback = 0) => {
+    if (!hasEstimated || !totalRanges?.low || !totalRanges?.high) {
+      return totals[key] ?? fallback;
+    }
+    const low = totalRanges.low[key] ?? 0;
+    const high = totalRanges.high[key] ?? 0;
+    return low === high ? low : `${low}–${high}`;
+  };
   const goals = daily?.goals || { calories: 2000, protein: 120, carbs: 250, fat: 65, fibre: 28, addedSugar: 36, sodium: 2300, waterMl: 2500 };
   const meals = daily?.meals || [];
 
@@ -174,6 +184,25 @@ export function DashboardPage() {
         </div>
       )}
 
+      {/* Estimated / Uncertain Range Attribution */}
+      {hasEstimated && totalRanges?.uncertainMeals?.length > 0 && (
+        <div className="flex items-start gap-3 rounded-2xl border border-sky-500/30 bg-sky-500/10 px-4 py-3 text-sm text-sky-200">
+          <Info className="h-5 w-5 shrink-0 mt-0.5 text-sky-300" />
+          <div>
+            <p className="font-semibold">
+              Daily totals include AI-estimated ranges{totalRanges.hasUncertain ? ' (uncertain)' : ''}
+            </p>
+            <p className="text-xs text-sky-200/80 mt-0.5">
+              Range contributors:{' '}
+              {totalRanges.uncertainMeals
+                .map((m) => `${m.mealName} (${m.caloriesLow}–${m.caloriesHigh} kcal${m.isUncertain ? ', uncertain' : ''})`)
+                .join('; ')}
+              .
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* Top KPI Cards */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Card className="relative overflow-hidden">
@@ -182,7 +211,7 @@ export function DashboardPage() {
             <Flame className="h-4 w-4 text-nt-accent" />
           </div>
           <p className="mt-2 font-mono text-3xl font-extrabold tabular-nums text-nt-mint">
-            {totals.calories ?? 0}
+            {formatValOrRange('calories', 0)}
             <span className="ml-1.5 text-sm font-normal text-[var(--nt-muted)]">kcal</span>
           </p>
           <p className="mt-1 text-xs text-[var(--nt-muted)]">
@@ -194,7 +223,7 @@ export function DashboardPage() {
         <Card>
           <span className="text-xs font-medium text-[var(--nt-muted)]">Protein</span>
           <p className="mt-2 font-mono text-3xl font-extrabold tabular-nums">
-            {totals.protein ?? 0}
+            {formatValOrRange('protein', 0)}
             <span className="ml-1 text-sm font-normal text-[var(--nt-muted)]">g</span>
           </p>
           <p className="mt-1 text-xs text-[var(--nt-muted)]">Target: {goals.protein} g</p>
@@ -203,22 +232,22 @@ export function DashboardPage() {
         <Card>
           <span className="text-xs font-medium text-[var(--nt-muted)]">Carbohydrates</span>
           <p className="mt-2 font-mono text-3xl font-extrabold tabular-nums">
-            {totals.carbs ?? 0}
+            {formatValOrRange('carbs', 0)}
             <span className="ml-1 text-sm font-normal text-[var(--nt-muted)]">g</span>
           </p>
           <p className="mt-1 text-xs text-[var(--nt-muted)]">
-            Target: {goals.carbs} g • Total Sugar: {totals.totalSugar ?? 0} g
+            Target: {goals.carbs} g • Total Sugar: {formatValOrRange('totalSugar', 0)} g
           </p>
         </Card>
 
         <Card>
           <span className="text-xs font-medium text-[var(--nt-muted)]">Fat</span>
           <p className="mt-2 font-mono text-3xl font-extrabold tabular-nums">
-            {totals.fat ?? 0}
+            {formatValOrRange('fat', 0)}
             <span className="ml-1 text-sm font-normal text-[var(--nt-muted)]">g</span>
           </p>
           <p className="mt-1 text-xs text-[var(--nt-muted)]">
-            Target: {goals.fat} g • Sat Fat: {totals.saturatedFat ?? 0} g
+            Target: {goals.fat} g • Sat Fat: {formatValOrRange('saturatedFat', 0)} g
           </p>
         </Card>
       </div>
@@ -375,6 +404,11 @@ export function DashboardPage() {
                         <div className="flex flex-wrap items-center gap-2">
                           <Badge variant="accent">{meal.category}</Badge>
                           {meal.recipeRef && <Badge variant="info">From Recipe</Badge>}
+                          {meal.isEstimated && (
+                            <Badge variant={meal.isUncertain ? 'warn' : 'info'}>
+                              {meal.isUncertain ? 'Estimated (Uncertain)' : 'Estimated'}
+                            </Badge>
+                          )}
                           <span className="text-xs text-[var(--nt-muted)]">
                             {meal.ingredients?.length || 0} ingredients
                           </span>

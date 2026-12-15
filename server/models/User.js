@@ -20,7 +20,28 @@ const userSchema = new mongoose.Schema(
     },
     passwordHash: {
       type: String,
-      required: true,
+      default: null,
+      select: false,
+    },
+    authProvider: {
+      type: String,
+      enum: ['local', 'google'],
+      default: 'local',
+    },
+    googleId: {
+      type: String,
+      default: null,
+      sparse: true,
+      index: true,
+    },
+    resetPasswordTokenHash: {
+      type: String,
+      default: null,
+      select: false,
+    },
+    resetPasswordExpiresAt: {
+      type: Date,
+      default: null,
       select: false,
     },
     role: {
@@ -32,6 +53,25 @@ const userSchema = new mongoose.Schema(
       heightCm: { type: Number, min: 50, max: 280, default: null },
       weightKg: { type: Number, min: 20, max: 400, default: null },
       age: { type: Number, min: 10, max: 120, default: null },
+      sex: {
+        type: String,
+        enum: ['male', 'female', null],
+        default: null,
+      },
+      activityLevel: {
+        type: String,
+        enum: ['sedentary', 'light', 'moderate', 'active', 'very_active'],
+        default: 'moderate',
+      },
+      goalType: {
+        type: String,
+        enum: ['maintain', 'cut', 'bulk'],
+        default: 'maintain',
+      },
+      hasHealthConsiderations: {
+        type: Boolean,
+        default: false,
+      },
       preferredUnitSystem: {
         type: String,
         enum: ['metric', 'imperial'],

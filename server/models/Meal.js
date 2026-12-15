@@ -63,6 +63,24 @@ const mealSchema = new mongoose.Schema(
       type: nutritionSubSchema,
       required: true,
     },
+    nutritionRange: {
+      low: { type: nutritionSubSchema, default: null },
+      high: { type: nutritionSubSchema, default: null },
+    },
+    isEstimated: {
+      type: Boolean,
+      default: false,
+    },
+    isUncertain: {
+      type: Boolean,
+      default: false,
+    },
+    uncertaintyNote: {
+      type: String,
+      trim: true,
+      maxlength: 300,
+      default: '',
+    },
     notes: {
       type: String,
       trim: true,

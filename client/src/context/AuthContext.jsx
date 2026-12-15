@@ -34,6 +34,12 @@ export function AuthProvider({ children }) {
     return data.user;
   };
 
+  const loginWithGoogle = async (credential) => {
+    const { data } = await api.post('/auth/google', { credential });
+    setUser(data.user);
+    return { user: data.user, isNewUser: Boolean(data.isNewUser) };
+  };
+
   const logout = async () => {
     try {
       await api.post('/auth/logout');
@@ -47,7 +53,7 @@ export function AuthProvider({ children }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, register, login, logout, refreshUser, updateUserState }}>
+    <AuthContext.Provider value={{ user, loading, register, login, loginWithGoogle, logout, refreshUser, updateUserState }}>
       {children}
     </AuthContext.Provider>
   );

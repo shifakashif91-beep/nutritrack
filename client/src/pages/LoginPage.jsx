@@ -6,9 +6,10 @@ import { useToast } from '../context/ToastContext';
 import { getApiErrorMessage } from '../services/api';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
+import { GoogleSignInButton } from '../components/GoogleSignInButton';
 
 export function LoginPage() {
-  const { login } = useAuth();
+  const { login, loginWithGoogle } = useAuth();
   const { addToast } = useToast();
   const navigate = useNavigate();
 
@@ -70,10 +71,42 @@ export function LoginPage() {
             required
           />
 
+          <div className="flex justify-end -mt-2">
+            <Link to="/forgot-password" className="text-xs font-medium text-nt-mint hover:underline">
+              Forgot password?
+            </Link>
+          </div>
+
           <Button type="submit" loading={loading} className="w-full py-2.5">
             Sign In
             <ArrowRight className="h-4 w-4" />
           </Button>
+
+          <div className="relative py-1">
+            <div className="absolute inset-0 flex items-center">
+              <div className="w-full border-t border-white/10" />
+            </div>
+            <div className="relative flex justify-center text-xs">
+              <span className="bg-[#171F20] px-2 text-[#9AA8A3]">or</span>
+            </div>
+          </div>
+
+          <GoogleSignInButton
+            onSuccess={async (credential) => {
+              setError('');
+              setLoading(true);
+              try {
+                const { user, isNewUser } = await loginWithGoogle(credential);
+                addToast(`Welcome${isNewUser ? '' : ' back'}, ${user.name}!`);
+                navigate(isNewUser ? '/profile' : '/dashboard');
+              } catch (err) {
+                setError(getApiErrorMessage(err));
+              } finally {
+                setLoading(false);
+              }
+            }}
+            onError={(msg) => setError(msg)}
+          />
         </form>
 
         <p className="mt-6 text-center text-sm text-[#9AA8A3]">

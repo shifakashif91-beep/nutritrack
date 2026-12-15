@@ -1,4 +1,4 @@
-const { NUTRIENT_KEYS, MEASUREMENT_UNITS } = require('../config/constants');
+const { NUTRIENT_KEYS, MEASUREMENT_UNITS, RANGE_WIDE_THRESHOLDS } = require('../config/constants');
 
 const WEIGHT_TO_GRAMS = {
   g: 1,
@@ -254,12 +254,92 @@ function scaleNutrition(nutrition, factor) {
   return result;
 }
 
+function normalizeNutritionRange(rawLow = {}, rawHigh = {}) {
+  const low = normalizeNutrition(rawLow);
+  const high = normalizeNutrition(rawHigh);
+  for (const key of NUTRIENT_KEYS) {
+    if (key === 'addedSugar') {
+      if (low.addedSugar === null && high.addedSugar === null) continue;
+      const l = low.addedSugar ?? 0;
+      const h = high.addedSugar ?? l;
+      low.addedSugar = Math.min(l, h);
+      high.addedSugar = Math.max(l, h);
+    } else {
+      const l = Number(low[key]) || 0;
+      const h = Number(high[key]) || 0;
+      low[key] = Math.min(l, h);
+      high[key] = Math.max(l, h);
+    }
+  }
+  return { low, high };
+}
+
+function checkRangeUncertainty(low = {}, high = {}, thresholds = RANGE_WIDE_THRESHOLDS) {
+  const wideNutrients = [];
+  for (const key of NUTRIENT_KEYS) {
+    const l = Number(low?.[key]) || 0;
+    const h = Number(high?.[key]) || 0;
+    const spread = Math.max(0, h - l);
+    const limit = thresholds[key];
+    if (limit !== undefined && spread > limit) {
+      wideNutrients.push({ key, spread: roundNutrient(spread, key), threshold: limit });
+    }
+  }
+  return {
+    isTooWide: wideNutrients.length > 0,
+    wideNutrients,
+  };
+}
+
+function sumNutritionRanges(entries = []) {
+  const lowItems = [];
+  const highItems = [];
+  let hasEstimated = false;
+  let hasUncertain = false;
+  const uncertainMeals = [];
+
+  for (const entry of entries) {
+    if (!entry) continue;
+    const exact = entry.loggedNutrition || entry.totalNutrition || entry;
+    const hasRange = Boolean(entry.isEstimated && entry.nutritionRange?.low && entry.nutritionRange?.high);
+
+    if (hasRange) {
+      hasEstimated = true;
+      lowItems.push(entry.nutritionRange.low);
+      highItems.push(entry.nutritionRange.high);
+      if (entry.isUncertain) hasUncertain = true;
+      uncertainMeals.push({
+        mealId: entry._id ? String(entry._id) : null,
+        mealName: entry.mealName || 'Estimated food',
+        isUncertain: Boolean(entry.isUncertain),
+        uncertaintyNote: entry.uncertaintyNote || '',
+        caloriesLow: entry.nutritionRange.low.calories ?? 0,
+        caloriesHigh: entry.nutritionRange.high.calories ?? 0,
+      });
+    } else {
+      lowItems.push(exact);
+      highItems.push(exact);
+    }
+  }
+
+  return {
+    low: sumNutritions(lowItems),
+    high: sumNutritions(highItems),
+    hasEstimated,
+    hasUncertain,
+    uncertainMeals,
+  };
+}
+
 module.exports = {
   WEIGHT_TO_GRAMS,
   VOLUME_TO_ML,
   roundNutrient,
   emptyNutrition,
   normalizeNutrition,
+  normalizeNutritionRange,
+  checkRangeUncertainty,
+  sumNutritionRanges,
   resolveConversionFactor,
   calculateIngredientNutrition,
   sumNutritions,

@@ -225,3 +225,106 @@ test('controller: backend failure records honest failure message and never claim
   assert.match(updated.messages.at(-1).content, /Action failed:/);
   assert.doesNotMatch(updated.messages.at(-1).content, /Logged 999999/);
 });
+
+const {
+  normalizeNutritionRange,
+  checkRangeUncertainty,
+  sumNutritionRanges,
+} = require('../utils/nutritionCalculator');
+
+test('range calculator: narrow vs broad range thresholds and all 10 nutrients', () => {
+  const narrow = normalizeNutritionRange(
+    { calories: 300, protein: 20, carbs: 35, fat: 8, saturatedFat: 2, fibre: 4, totalSugar: 3, addedSugar: 0, sodium: 300, cholesterol: 40 },
+    { calories: 380, protein: 25, carbs: 42, fat: 12, saturatedFat: 3, fibre: 6, totalSugar: 5, addedSugar: 0, sodium: 420, cholesterol: 55 }
+  );
+  assert.equal(checkRangeUncertainty(narrow.low, narrow.high).isTooWide, false);
+
+  const broad = normalizeNutritionRange(
+    { calories: 250, protein: 10 },
+    { calories: 700, protein: 35 }
+  );
+  const check = checkRangeUncertainty(broad.low, broad.high);
+  assert.equal(check.isTooWide, true);
+  assert.ok(check.wideNutrients.some((w) => w.key === 'calories'));
+  assert.ok(check.wideNutrients.some((w) => w.key === 'protein'));
+});
+
+test('daily totals: exact meals remain exact, estimated meals produce ranges & attribution', () => {
+  const exactOnly = sumNutritionRanges([
+    { _id: '1', mealName: 'Exact Banana', loggedNutrition: { calories: 89, protein: 1.1, carbs: 22.8, fat: 0.3, saturatedFat: 0.1, fibre: 2.6, totalSugar: 12.2, addedSugar: 0, sodium: 1, cholesterol: 0 } },
+  ]);
+  assert.equal(exactOnly.hasEstimated, false);
+  assert.equal(exactOnly.low.calories, 89);
+  assert.equal(exactOnly.high.calories, 89);
+
+  const mixed = sumNutritionRanges([
+    { _id: '1', mealName: 'Exact Banana', loggedNutrition: { calories: 89, protein: 1.1, carbs: 22.8, fat: 0.3, saturatedFat: 0.1, fibre: 2.6, totalSugar: 12.2, addedSugar: 0, sodium: 1, cholesterol: 0 } },
+    {
+      _id: '2',
+      mealName: 'Roti with Chicken Palak Salan',
+      isEstimated: true,
+      isUncertain: true,
+      nutritionRange: {
+        low: { calories: 420, protein: 24, carbs: 45, fat: 14 },
+        high: { calories: 720, protein: 36, carbs: 65, fat: 30 },
+      },
+    },
+  ]);
+  assert.equal(mixed.hasEstimated, true);
+  assert.equal(mixed.hasUncertain, true);
+  assert.equal(mixed.low.calories, 509);
+  assert.equal(mixed.high.calories, 809);
+  assert.equal(mixed.uncertainMeals.length, 1);
+  assert.equal(mixed.uncertainMeals[0].mealName, 'Roti with Chicken Palak Salan');
+});
+
+test('estimated meal & private food save: confirmation, duplicate prevention, and user ownership', async () => {
+  const prepMeal = await prepareWriteAction(
+    'prepare_log_estimated_meal',
+    {
+      mealName: 'Chicken Palak Salan & Roti',
+      portionDescription: '2 medium rotis + 1 cup salan',
+      date: '2026-12-04',
+      category: 'Dinner',
+      uncertaintyNote: 'Oil quantity unknown',
+      low: { calories: 450, protein: 25, carbs: 48, fat: 15, saturatedFat: 4, fibre: 6, totalSugar: 4, addedSugar: 0, sodium: 500, cholesterol: 55 },
+      high: { calories: 750, protein: 35, carbs: 62, fat: 32, saturatedFat: 9, fibre: 9, totalSugar: 7, addedSugar: 0, sodium: 850, cholesterol: 85 },
+    },
+    userA,
+    '2026-12-04'
+  );
+  assert.equal(prepMeal.ok, true);
+  assert.equal(prepMeal.pendingAction.payload.isUncertain, true);
+
+  const logged = await executeConfirmedAction(prepMeal.pendingAction, userA);
+  assert.equal(logged.actionType, 'log_estimated_meal');
+
+  // Duplicate estimated meal should be rejected
+  await assert.rejects(
+    () => executeConfirmedAction(prepMeal.pendingAction, userA),
+    (err) => err.code === 'DUPLICATE_MEAL'
+  );
+
+  // Saving to My Ingredients must be private to userA
+  const prepFood = await prepareWriteAction(
+    'prepare_save_estimated_food',
+    {
+      name: 'Homemade Chicken Palak',
+      category: 'Pakistani foods',
+      baseQuantity: 1,
+      baseUnit: 'serving',
+      uncertaintyNote: 'Oil estimate',
+      low: { calories: 250, protein: 20 },
+      high: { calories: 400, protein: 28 },
+    },
+    userA,
+    '2026-12-04'
+  );
+  assert.equal(prepFood.ok, true);
+  const savedFoodRes = await executeConfirmedAction(prepFood.pendingAction, userA);
+  const savedFood = await Food.findById(savedFoodRes.foodId).lean();
+  assert.equal(String(savedFood.owner), String(userA._id));
+  assert.equal(savedFood.isPublic, false);
+  assert.equal(savedFood.isEstimated, true);
+  await Food.deleteOne({ _id: savedFood._id });
+});

@@ -1,6 +1,11 @@
 const User = require('../models/User');
 const AppError = require('../utils/AppError');
 const asyncHandler = require('../utils/asyncHandler');
+const {
+  validateProfileMetrics,
+  calculateGoalRecommendations,
+  checkCustomGoalWarnings,
+} = require('../utils/goalCalculator');
 
 exports.getProfile = asyncHandler(async (req, res) => {
   res.json({
@@ -10,7 +15,7 @@ exports.getProfile = asyncHandler(async (req, res) => {
 });
 
 exports.updateProfile = asyncHandler(async (req, res) => {
-  const { name, email, heightCm, weightKg, age, preferredUnitSystem } = req.body;
+  const { name, email, heightCm, weightKg, age, sex, activityLevel, goalType, hasHealthConsiderations, preferredUnitSystem } = req.body;
   const user = await User.findById(req.user._id);
 
   if (name !== undefined) {
@@ -33,19 +38,37 @@ exports.updateProfile = asyncHandler(async (req, res) => {
     }
   }
 
-  if (heightCm !== undefined) user.profile.heightCm = heightCm === '' || heightCm === null ? null : Number(heightCm);
-  if (weightKg !== undefined) user.profile.weightKg = weightKg === '' || weightKg === null ? null : Number(weightKg);
-  if (age !== undefined) user.profile.age = age === '' || age === null ? null : Number(age);
+  const cleanedProfile = validateProfileMetrics({
+    heightCm,
+    weightKg,
+    age,
+    sex,
+    activityLevel,
+    goalType,
+    hasHealthConsiderations,
+  });
+  Object.assign(user.profile, cleanedProfile);
+  if (heightCm === '' || heightCm === null) user.profile.heightCm = null;
+  if (weightKg === '' || weightKg === null) user.profile.weightKg = null;
+  if (age === '' || age === null) user.profile.age = null;
   if (preferredUnitSystem && ['metric', 'imperial'].includes(preferredUnitSystem)) {
     user.profile.preferredUnitSystem = preferredUnitSystem;
   }
 
   await user.save();
 
+  const recommendation = calculateGoalRecommendations(user.profile);
+
   res.json({
     success: true,
     user: user.toSafeJSON(),
+    recommendation,
   });
+});
+
+exports.recommendGoals = asyncHandler(async (req, res) => {
+  const recommendation = calculateGoalRecommendations(req.body || {});
+  res.json({ success: true, recommendation });
 });
 
 exports.updateGoals = asyncHandler(async (req, res) => {
@@ -63,10 +86,12 @@ exports.updateGoals = asyncHandler(async (req, res) => {
   }
 
   await user.save();
+  const warnings = checkCustomGoalWarnings(user.nutritionGoals);
 
   res.json({
     success: true,
     nutritionGoals: user.nutritionGoals,
+    warnings,
     user: user.toSafeJSON(),
   });
 });

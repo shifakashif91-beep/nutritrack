@@ -52,9 +52,24 @@ const DEFAULT_NUTRITION_GOALS = {
   waterMl: 2500,
 };
 
+// Configurable thresholds for when an estimated nutrient range is considered too wide
+const RANGE_WIDE_THRESHOLDS = {
+  calories: 250,
+  protein: 15,
+  carbs: 30,
+  fat: 12,
+  saturatedFat: 5,
+  fibre: 6,
+  totalSugar: 12,
+  addedSugar: 10,
+  sodium: 400,
+  cholesterol: 80,
+};
+
 module.exports = {
   FOOD_CATEGORIES,
   MEASUREMENT_UNITS,
   NUTRIENT_KEYS,
   DEFAULT_NUTRITION_GOALS,
+  RANGE_WIDE_THRESHOLDS,
 };

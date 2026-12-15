@@ -6,10 +6,21 @@ const WaterLog = require('../models/WaterLog');
 const AppError = require('../utils/AppError');
 const { searchCombinedFoods } = require('./foodService');
 const { resolveAndCalculateIngredients, computeMealTotals } = require('./nutritionService');
-const { sumNutritions } = require('../utils/nutritionCalculator');
+const {
+  sumNutritions,
+  normalizeNutritionRange,
+  checkRangeUncertainty,
+  sumNutritionRanges,
+} = require('../utils/nutritionCalculator');
 const { validateIngredientsArray, isValidDateStr } = require('../validators/schemas');
 
-const ALLOWED_ACTION_TYPES = ['log_meal', 'add_shopping_items', 'log_water'];
+const ALLOWED_ACTION_TYPES = [
+  'log_meal',
+  'log_estimated_meal',
+  'save_estimated_food',
+  'add_shopping_items',
+  'log_water',
+];
 
 const GEMINI_TOOL_DECLARATIONS = [
   {
@@ -109,6 +120,42 @@ const GEMINI_TOOL_DECLARATIONS = [
             amountMl: { type: 'NUMBER', description: 'Water amount in ml (e.g. 250, 500).' },
           },
           required: ['amountMl'],
+        },
+      },
+      {
+        name: 'prepare_log_estimated_meal',
+        description:
+          'Prepare logging an AI-estimated food/meal (missing from database) with low/high nutrient ranges for user confirmation. Does NOT save immediately.',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            mealName: { type: 'STRING' },
+            portionDescription: { type: 'STRING', description: 'e.g. 2 medium rotis + 1 cup chicken palak salan' },
+            date: { type: 'STRING' },
+            category: { type: 'STRING' },
+            uncertaintyNote: { type: 'STRING' },
+            low: { type: 'OBJECT', description: 'Low estimate for calories, protein, carbs, fat, saturatedFat, fibre, totalSugar, addedSugar, sodium, cholesterol' },
+            high: { type: 'OBJECT', description: 'High estimate for the same 10 nutrients' },
+          },
+          required: ['mealName', 'low', 'high'],
+        },
+      },
+      {
+        name: 'prepare_save_estimated_food',
+        description:
+          'Prepare saving an estimated food as a private personal ingredient in My Ingredients for future reuse. Only call when user explicitly asks to save it.',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            name: { type: 'STRING' },
+            category: { type: 'STRING' },
+            baseQuantity: { type: 'NUMBER' },
+            baseUnit: { type: 'STRING', description: 'g, ml, or serving' },
+            uncertaintyNote: { type: 'STRING' },
+            low: { type: 'OBJECT' },
+            high: { type: 'OBJECT' },
+          },
+          required: ['name', 'low', 'high'],
         },
       },
     ],
@@ -311,6 +358,86 @@ async function prepareWriteAction(name, args = {}, user, defaultDate) {
     };
   }
 
+  if (name === 'prepare_log_estimated_meal') {
+    const date = isValidDateStr(args.date) ? args.date : defaultDate;
+    const mealName = String(args.mealName || '').trim();
+    const category = String(args.category || 'Lunch').trim() || 'Lunch';
+    const portionDescription = String(args.portionDescription || '1 serving').trim();
+    const uncertaintyNote = String(args.uncertaintyNote || '').trim();
+
+    if (!mealName) {
+      return { ok: false, error: 'Meal name is required.' };
+    }
+    if (!args.low || !args.high || typeof args.low !== 'object' || typeof args.high !== 'object') {
+      return { ok: false, error: 'Both low and high nutrient range estimates are required.' };
+    }
+
+    const { low, high } = normalizeNutritionRange(args.low, args.high);
+    const { isTooWide, wideNutrients } = checkRangeUncertainty(low, high);
+    const isUncertain = Boolean(isTooWide || uncertaintyNote);
+
+    const existingMeals = await Meal.find({ owner: user._id, date }).lean();
+    const projectedDaily = sumNutritionRanges([
+      ...existingMeals,
+      { isEstimated: true, isUncertain, nutritionRange: { low, high } },
+    ]);
+
+    const summary = `Add estimated "${mealName}" (${portionDescription}, ${low.calories}–${high.calories} kcal) to ${date}'s food log?`;
+
+    return {
+      ok: true,
+      pendingAction: {
+        actionType: 'log_estimated_meal',
+        summary,
+        payload: {
+          mealName,
+          portionDescription,
+          date,
+          category,
+          low,
+          high,
+          isUncertain,
+          wideNutrients,
+          uncertaintyNote,
+          projectedDailyCalories: `${projectedDaily.low.calories}–${projectedDaily.high.calories} kcal`,
+        },
+      },
+    };
+  }
+
+  if (name === 'prepare_save_estimated_food') {
+    const foodName = String(args.name || '').trim();
+    if (!foodName) {
+      return { ok: false, error: 'Food name is required.' };
+    }
+    if (!args.low || !args.high || typeof args.low !== 'object' || typeof args.high !== 'object') {
+      return { ok: false, error: 'Both low and high nutrient range estimates are required.' };
+    }
+    const baseUnit = ['g', 'ml', 'serving'].includes(args.baseUnit) ? args.baseUnit : 'serving';
+    const baseQuantity = Number(args.baseQuantity) > 0 ? Number(args.baseQuantity) : 1;
+    const { low, high } = normalizeNutritionRange(args.low, args.high);
+    const { isTooWide } = checkRangeUncertainty(low, high);
+    const uncertaintyNote = String(args.uncertaintyNote || '').trim();
+
+    return {
+      ok: true,
+      pendingAction: {
+        actionType: 'save_estimated_food',
+        summary: `Save "${foodName}" (${low.calories}–${high.calories} kcal per ${baseQuantity} ${baseUnit}) to your personal My Ingredients?`,
+        payload: {
+          name: foodName,
+          category: String(args.category || 'Other').trim() || 'Other',
+          baseQuantity,
+          baseUnit,
+          low,
+          high,
+          isUncertain: Boolean(isTooWide || uncertaintyNote),
+          uncertaintyNote,
+        },
+      },
+    };
+  }
+
   return { ok: false, error: `Unsupported action: ${name}` };
 }
 
@@ -449,6 +576,106 @@ async function executeConfirmedAction(pendingAction, user) {
       actionType,
       message: `Logged ${amountMl} ml of water for ${payload.date} (total: ${log.totalAmountMl} ml).`,
       totalAmountMl: log.totalAmountMl,
+    };
+  }
+
+  if (actionType === 'log_estimated_meal') {
+    if (!isValidDateStr(payload.date)) {
+      throw new AppError('Invalid meal date.', 400, 'VALIDATION_ERROR');
+    }
+    const mealName = String(payload.mealName || '').trim();
+    if (!mealName) {
+      throw new AppError('Meal name is required.', 400, 'VALIDATION_ERROR');
+    }
+
+    const category = String(payload.category || 'Lunch').trim() || 'Lunch';
+    const existingDuplicate = await Meal.findOne({
+      owner: user._id,
+      date: payload.date,
+      category,
+      mealName: { $regex: new RegExp(`^${mealName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') },
+    }).lean();
+    if (existingDuplicate) {
+      throw new AppError(
+        `"${mealName}" (${category}) is already logged for ${payload.date}.`,
+        409,
+        'DUPLICATE_MEAL'
+      );
+    }
+
+    const { low, high } = normalizeNutritionRange(payload.low, payload.high);
+    const { isTooWide } = checkRangeUncertainty(low, high);
+    const isUncertain = Boolean(payload.isUncertain || isTooWide || payload.uncertaintyNote);
+    const portionDescription = String(payload.portionDescription || '1 serving').trim();
+
+    const meal = await Meal.create({
+      owner: user._id,
+      date: payload.date,
+      mealName,
+      category,
+      servings: 1,
+      servingsConsumed: 1,
+      ingredients: [
+        {
+          foodId: null,
+          foodName: `${mealName} (${portionDescription})`,
+          foodSource: 'custom',
+          quantity: 1,
+          unit: 'serving',
+          baseQuantity: 1,
+          baseUnit: 'serving',
+          nutritionPerBase: low,
+          calculatedNutrition: low,
+        },
+      ],
+      totalNutrition: low,
+      perServingNutrition: low,
+      loggedNutrition: low,
+      nutritionRange: { low, high },
+      isEstimated: true,
+      isUncertain,
+      uncertaintyNote: String(payload.uncertaintyNote || '').trim(),
+      notes: `AI-estimated range (${low.calories}–${high.calories} kcal)`,
+    });
+
+    return {
+      actionType,
+      message: `Logged estimated "${meal.mealName}" (${low.calories}–${high.calories} kcal) to ${meal.date}. Would you also like to save this to My Ingredients?`,
+      mealId: String(meal._id),
+    };
+  }
+
+  if (actionType === 'save_estimated_food') {
+    const foodName = String(payload.name || '').trim();
+    if (!foodName) {
+      throw new AppError('Food name is required.', 400, 'VALIDATION_ERROR');
+    }
+    const { low, high } = normalizeNutritionRange(payload.low, payload.high);
+    const { isTooWide } = checkRangeUncertainty(low, high);
+
+    const food = await Food.create({
+      name: foodName,
+      category: String(payload.category || 'Other').trim() || 'Other',
+      description: payload.uncertaintyNote
+        ? `AI-estimated (${low.calories}–${high.calories} kcal). ${payload.uncertaintyNote}`
+        : `AI-estimated (${low.calories}–${high.calories} kcal).`,
+      baseQuantity: Number(payload.baseQuantity) > 0 ? Number(payload.baseQuantity) : 1,
+      baseUnit: ['g', 'ml', 'serving'].includes(payload.baseUnit) ? payload.baseUnit : 'serving',
+      nutritionPerBase: low,
+      nutritionRange: { low, high },
+      isEstimated: true,
+      isUncertain: Boolean(payload.isUncertain || isTooWide || payload.uncertaintyNote),
+      uncertaintyNote: String(payload.uncertaintyNote || '').trim(),
+      source: 'custom',
+      owner: user._id,
+      isPublic: false,
+      isDemoData: false,
+    });
+
+    return {
+      actionType,
+      message: `Saved "${food.name}" to your personal My Ingredients.`,
+      foodId: String(food._id),
     };
   }
 

@@ -3,7 +3,7 @@ const AppError = require('../utils/AppError');
 const asyncHandler = require('../utils/asyncHandler');
 const { searchCombinedFoods } = require('../services/foodService');
 const { resolveAndCalculateIngredients, computeMealTotals } = require('../services/nutritionService');
-const { sumNutritions } = require('../utils/nutritionCalculator');
+const { sumNutritions, sumNutritionRanges } = require('../utils/nutritionCalculator');
 const { validateIngredientsArray, isValidDateStr } = require('../validators/schemas');
 
 const formatDateISO = (d) => d.toISOString().slice(0, 10);
@@ -64,12 +64,14 @@ exports.getDailyNutrition = asyncHandler(async (req, res) => {
   const date = isValidDateStr(req.query.date) ? req.query.date : formatDateISO(new Date());
   const meals = await Meal.find({ owner: req.user._id, date }).sort({ createdAt: 1 }).lean();
   const totals = sumNutritions(meals.map((m) => m.loggedNutrition || m.totalNutrition));
+  const totalRanges = sumNutritionRanges(meals);
 
   res.json({
     success: true,
     date,
     mealCount: meals.length,
     totals,
+    totalRanges,
     goals: req.user.nutritionGoals,
     meals,
   });
