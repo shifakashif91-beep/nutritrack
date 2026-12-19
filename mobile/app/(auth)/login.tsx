@@ -28,7 +28,6 @@ export default function LoginScreen() {
   const [request, response, promptAsync] = Google.useIdTokenAuthRequest({
     clientId: googleClientId || 'not-configured',
     androidClientId: googleAndroidClientId || undefined,
-    redirectUri: process.env.EXPO_PUBLIC_GOOGLE_REDIRECT_URI || 'https://auth.expo.io/@subhan_kashif7/nutritrack',
   });
 
   useEffect(() => {

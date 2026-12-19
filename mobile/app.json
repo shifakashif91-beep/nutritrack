@@ -19,7 +19,6 @@
     },
     "android": {
       "package": "com.nutritrack.mobile",
-      "usesCleartextTraffic": true,
       "adaptiveIcon": {
         "backgroundColor": "#0B0F10",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -47,7 +46,15 @@
       "expo-image-picker",
       "expo-local-authentication",
       "expo-notifications",
-      "expo-font"
+      "expo-font",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true
+          }
+        }
+      ]
     ],
     "extra": {
       "router": {
