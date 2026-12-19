@@ -2,7 +2,7 @@ const AiConversation = require('../models/AiConversation');
 const AppError = require('../utils/AppError');
 const asyncHandler = require('../utils/asyncHandler');
 const { isValidDateStr } = require('../validators/schemas');
-const { getGeminiConfig, generateNutriAiReply } = require('../services/aiService');
+const { getGeminiConfig, generateNutriAiReply, analyzeMealPhotoWithGemini } = require('../services/aiService');
 const { executeConfirmedAction } = require('../services/aiTools');
 
 const MAX_MESSAGE_LENGTH = 2000;
@@ -186,4 +186,19 @@ exports.deleteConversation = asyncHandler(async (req, res) => {
 
   await conversation.deleteOne();
   res.json({ success: true, message: 'Conversation deleted.' });
+});
+
+exports.analyzeMealPhoto = asyncHandler(async (req, res) => {
+  const { mimeType = 'image/jpeg', imageBase64, notes = '' } = req.body || {};
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(mimeType)) {
+    throw new AppError('Unsupported image format. Use JPEG, PNG, or WebP.', 400, 'VALIDATION_ERROR');
+  }
+  const { analysis, model } = await analyzeMealPhotoWithGemini({
+    user: req.user,
+    mimeType,
+    imageBase64,
+    notes,
+  });
+
+  res.json({ success: true, model, analysis });
 });

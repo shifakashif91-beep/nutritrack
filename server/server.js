@@ -19,6 +19,9 @@ const mealRoutes = require('./routes/mealRoutes');
 const planRoutes = require('./routes/planRoutes');
 const shoppingListRoutes = require('./routes/shoppingListRoutes');
 const waterRoutes = require('./routes/waterRoutes');
+const weightRoutes = require('./routes/weightRoutes');
+const insightsRoutes = require('./routes/insightsRoutes');
+const notificationRoutes = require('./routes/notificationRoutes');
 const adminRoutes = require('./routes/adminRoutes');
 const aiRoutes = require('./routes/aiRoutes');
 
@@ -31,7 +34,7 @@ app.use(
     credentials: true,
   })
 );
-app.use(express.json({ limit: '1mb' }));
+app.use(express.json({ limit: '6mb' }));
 app.use(cookieParser());
 
 const apiLimiter = rateLimit({
@@ -75,6 +78,9 @@ app.use('/api/meals', mealRoutes);
 app.use('/api/plans', planRoutes);
 app.use('/api/shopping-lists', shoppingListRoutes);
 app.use('/api/water', waterRoutes);
+app.use('/api/weight', weightRoutes);
+app.use('/api/insights', insightsRoutes);
+app.use('/api/notifications', notificationRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/ai', aiRoutes);
 

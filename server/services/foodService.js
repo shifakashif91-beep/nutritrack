@@ -3,7 +3,7 @@ const { searchOpenFoodFacts } = require('./foodProviders/openFoodFactsProvider')
 const { searchUsdaFoods } = require('./foodProviders/usdaProvider');
 const { searchCanadianNutrientFile } = require('./foodProviders/canadianNutrientFileProvider');
 const { searchApiNinjas } = require('./foodProviders/apiNinjasProvider');
-const { EXTERNAL_SOURCES, scoreNameMatch } = require('./foodProviders/providerUtils');
+const { EXTERNAL_SOURCES, scoreNameMatch, resolveFoodImageUrl } = require('./foodProviders/providerUtils');
 
 const escapeRegex = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -49,10 +49,17 @@ async function searchCombinedFoods({ query = '', category = '', source = 'all', 
     ];
   }
 
-  const localFoods = await Food.find(mongoFilter)
+  const localLimit = includeExternal && trimmed.length >= 2 && source === 'all' ? 15 : limit;
+  const rawLocal = await Food.find(mongoFilter)
     .sort({ source: 1, name: 1 })
-    .limit(limit)
+    .limit(localLimit * 2)
     .lean();
+
+  const localFoods = trimmed
+    ? rawLocal
+        .sort((a, b) => scoreNameMatch(b.name, trimmed) - scoreNameMatch(a.name, trimmed))
+        .slice(0, localLimit)
+    : rawLocal.slice(0, localLimit);
 
   let externalFoods = [];
   const externalStatus = [];
@@ -99,10 +106,16 @@ async function searchCombinedFoods({ query = '', category = '', source = 'all', 
     externalFoods = collected.sort((a, b) => scoreNameMatch(b.name, trimmed) - scoreNameMatch(a.name, trimmed));
   }
 
+  const withImages = (arr) =>
+    arr.map((item) => (item.imageUrl ? item : { ...item, imageUrl: resolveFoodImageUrl(item) }));
+
+  const enrichedLocal = withImages(localFoods);
+  const enrichedExternal = withImages(externalFoods);
+
   return {
-    localFoods,
-    externalFoods,
-    combined: [...localFoods, ...externalFoods],
+    localFoods: enrichedLocal,
+    externalFoods: enrichedExternal,
+    combined: [...enrichedLocal, ...enrichedExternal],
     externalStatus,
   };
 }

@@ -64,6 +64,7 @@ exports.register = asyncHandler(async (req, res) => {
 
   res.status(201).json({
     success: true,
+    token,
     user: user.toSafeJSON(),
   });
 });
@@ -86,6 +87,7 @@ exports.login = asyncHandler(async (req, res) => {
 
   res.json({
     success: true,
+    token,
     user: user.toSafeJSON(),
   });
 });
@@ -179,8 +181,15 @@ exports.resetPassword = asyncHandler(async (req, res) => {
 });
 
 exports.googleAuth = asyncHandler(async (req, res) => {
-  const googleClientId = (process.env.GOOGLE_CLIENT_ID || '').trim();
-  if (!googleClientId) {
+  const allowedAudiences = [
+    process.env.GOOGLE_CLIENT_ID,
+    process.env.GOOGLE_ANDROID_CLIENT_ID,
+    process.env.GOOGLE_IOS_CLIENT_ID,
+  ]
+    .map((v) => (v || '').trim())
+    .filter(Boolean);
+
+  if (allowedAudiences.length === 0) {
     throw new AppError('Google sign-in is not configured on the server.', 503, 'GOOGLE_NOT_CONFIGURED');
   }
 
@@ -200,7 +209,12 @@ exports.googleAuth = asyncHandler(async (req, res) => {
     throw new AppError('Unable to verify Google credential.', 401, 'INVALID_GOOGLE_TOKEN');
   }
 
-  if (payload?.aud !== googleClientId || payload?.email_verified !== 'true' || !payload?.email || !payload?.sub) {
+  if (
+    !allowedAudiences.includes(payload?.aud) ||
+    payload?.email_verified !== 'true' ||
+    !payload?.email ||
+    !payload?.sub
+  ) {
     throw new AppError('Google account verification failed.', 401, 'INVALID_GOOGLE_TOKEN');
   }
 
@@ -230,6 +244,7 @@ exports.googleAuth = asyncHandler(async (req, res) => {
 
   res.json({
     success: true,
+    token,
     user: user.toSafeJSON(),
     isNewUser,
   });

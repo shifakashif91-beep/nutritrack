@@ -95,3 +95,111 @@ exports.updateGoals = asyncHandler(async (req, res) => {
     user: user.toSafeJSON(),
   });
 });
+
+const Meal = require('../models/Meal');
+const Recipe = require('../models/Recipe');
+const Food = require('../models/Food');
+const MealPlan = require('../models/MealPlan');
+const ShoppingList = require('../models/ShoppingList');
+const WaterLog = require('../models/WaterLog');
+const WeightLog = require('../models/WeightLog');
+const MealPhoto = require('../models/MealPhoto');
+const Notification = require('../models/Notification');
+const AiConversation = require('../models/AiConversation');
+const SupportFeedback = require('../models/SupportFeedback');
+
+exports.updatePreferences = asyncHandler(async (req, res) => {
+  const user = await User.findById(req.user._id);
+  const { language, biometricEnabled, appLockTimeoutMinutes, timezone } = req.body || {};
+
+  if (language !== undefined) {
+    if (!['en', 'ur'].includes(language)) {
+      throw new AppError('Language must be en or ur.', 400, 'VALIDATION_ERROR');
+    }
+    user.preferences.language = language;
+  }
+  if (biometricEnabled !== undefined) {
+    user.preferences.biometricEnabled = Boolean(biometricEnabled);
+  }
+  if (appLockTimeoutMinutes !== undefined) {
+    const mins = Number(appLockTimeoutMinutes);
+    if (!Number.isFinite(mins) || mins < 0 || mins > 60) {
+      throw new AppError('App lock timeout must be between 0 and 60 minutes.', 400, 'VALIDATION_ERROR');
+    }
+    user.preferences.appLockTimeoutMinutes = Math.round(mins);
+  }
+  if (typeof timezone === 'string' && timezone.trim()) {
+    user.preferences.timezone = timezone.trim();
+  }
+
+  await user.save();
+  res.json({ success: true, preferences: user.preferences, user: user.toSafeJSON() });
+});
+
+exports.exportPersonalData = asyncHandler(async (req, res) => {
+  const owner = req.user._id;
+  const [meals, recipes, customFoods, plans, shoppingLists, waterLogs, weightLogs] = await Promise.all([
+    Meal.find({ owner }).lean(),
+    Recipe.find({ owner }).lean(),
+    Food.find({ owner, source: 'custom' }).lean(),
+    MealPlan.find({ owner }).lean(),
+    ShoppingList.find({ owner }).lean(),
+    WaterLog.find({ owner }).lean(),
+    WeightLog.find({ owner }).lean(),
+  ]);
+
+  res.json({
+    success: true,
+    exportedAt: new Date().toISOString(),
+    user: req.user.toSafeJSON(),
+    data: { meals, recipes, customFoods, plans, shoppingLists, waterLogs, weightLogs },
+  });
+});
+
+exports.deleteAccount = asyncHandler(async (req, res) => {
+  const owner = req.user._id;
+
+  await Promise.all([
+    MealPhoto.deleteMany({ owner }),
+    Meal.deleteMany({ owner }),
+    Recipe.deleteMany({ owner }),
+    Food.deleteMany({ owner, source: 'custom' }),
+    MealPlan.deleteMany({ owner }),
+    ShoppingList.deleteMany({ owner }),
+    WaterLog.deleteMany({ owner }),
+    WeightLog.deleteMany({ owner }),
+    Notification.deleteMany({ owner }),
+    AiConversation.deleteMany({ owner }),
+    SupportFeedback.deleteMany({ owner }),
+    User.deleteOne({ _id: owner }),
+  ]);
+
+  res.clearCookie('nutritrack_token', {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production',
+    path: '/',
+  });
+
+  res.json({ success: true, message: 'Account and all associated personal data have been permanently deleted.' });
+});
+
+exports.submitSupportFeedback = asyncHandler(async (req, res) => {
+  const { type = 'feedback', subject, message, platform = 'mobile' } = req.body || {};
+  if (!['bug', 'suggestion', 'feedback'].includes(type)) {
+    throw new AppError('Feedback type must be bug, suggestion, or feedback.', 400, 'VALIDATION_ERROR');
+  }
+  if (!String(subject || '').trim() || !String(message || '').trim()) {
+    throw new AppError('Subject and message are required.', 400, 'VALIDATION_ERROR');
+  }
+
+  const entry = await SupportFeedback.create({
+    owner: req.user._id,
+    type,
+    subject: String(subject).trim(),
+    message: String(message).trim(),
+    platform: String(platform || 'mobile').trim(),
+  });
+
+  res.status(201).json({ success: true, feedback: entry });
+});

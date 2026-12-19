@@ -84,6 +84,7 @@ function buildSystemInstruction(context) {
     '   - Before logging, show the preview (name, portion, ranges, and impact on daily totals) via prepare_log_estimated_meal and ask once: "Add this to today’s food log?"',
     '   - Only offer to save to My Ingredients (prepare_save_estimated_food) if the user explicitly wants to save it.',
     '5. Do not claim to have saved, edited, or deleted any meals, recipes, ingredients, or goals unless the backend confirms success.',
+    '6. Always respond in clear English, even if the user interface is set to another language.',
     '5. If the user has not logged any meals today, mention that and offer helpful suggestions using their goals, saved recipes, or custom ingredients.',
     '',
     'USER NUTRITION CONTEXT (JSON):',
@@ -194,8 +195,86 @@ async function generateNutriAiReply({ user, date, history = [], message }) {
   }
 }
 
+async function analyzeMealPhotoWithGemini({ user, mimeType = 'image/jpeg', imageBase64, notes = '' }) {
+  const { configured, apiKey, model } = getGeminiConfig();
+  if (!configured) {
+    throw new AppError(
+      'NutriAI is not configured yet. Add GEMINI_API_KEY to your server .env file and restart the server.',
+      503,
+      'AI_NOT_CONFIGURED'
+    );
+  }
+
+  const cleanB64 = String(imageBase64 || '').replace(/^data:image\/\w+;base64,/, '').trim();
+  if (!cleanB64) {
+    throw new AppError('Meal photo image data is required.', 400, 'VALIDATION_ERROR');
+  }
+
+  const prompt = [
+    'Analyze this meal photo for NutriTrack in clear English.',
+    'Identify visible foods and probable ingredients.',
+    'Do NOT claim exact nutrition or auto-log anything.',
+    'Provide conservative low-high nutrient range estimates (calories, protein, carbs, fat, saturatedFat, fibre, totalSugar, addedSugar, sodium, cholesterol), highlight what is uncertain (portion depth, hidden oil/butter, sugar), and list 2-4 focused follow-up questions about portion sizes and preparation method.',
+    notes ? `User note: ${String(notes).trim()}` : '',
+    'Respond cleanly in JSON with keys: mealName (string), detectedFoods (array of strings), followUpQuestions (array of strings), uncertaintyNote (string), low (object with all 10 nutrient keys), high (object with all 10 nutrient keys), summary (string).',
+  ]
+    .filter(Boolean)
+    .join('\n');
+
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+
+  try {
+    const response = await axios.post(
+      endpoint,
+      {
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              { text: prompt },
+              { inlineData: { mimeType, data: cleanB64 } },
+            ],
+          },
+        ],
+        generationConfig: { responseMimeType: 'application/json' },
+      },
+      {
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey,
+        },
+        timeout: 30000,
+      }
+    );
+
+    const rawText = (response.data?.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('').trim();
+    if (!rawText) {
+      throw new AppError('NutriAI received an empty photo analysis response.', 502, 'AI_EMPTY_RESPONSE');
+    }
+
+    const parsed = JSON.parse(rawText);
+    return {
+      analysis: {
+        mealName: parsed.mealName || 'Photo Meal',
+        detectedFoods: Array.isArray(parsed.detectedFoods) ? parsed.detectedFoods : [],
+        followUpQuestions: Array.isArray(parsed.followUpQuestions) ? parsed.followUpQuestions : [],
+        uncertaintyNote: parsed.uncertaintyNote || 'Visual photo estimate; adjust portions or confirm details before logging.',
+        low: parsed.low || {},
+        high: parsed.high || {},
+        summary: parsed.summary || '',
+        userId: String(user._id),
+      },
+      model,
+    };
+  } catch (err) {
+    if (err instanceof AppError) throw err;
+    throw new AppError('Unable to analyze meal photo right now. Please try again.', 502, 'AI_UNAVAILABLE');
+  }
+}
+
 module.exports = {
   getGeminiConfig,
   buildUserNutritionContext,
   generateNutriAiReply,
+  analyzeMealPhotoWithGemini,
 };

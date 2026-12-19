@@ -6,6 +6,7 @@ const { protect } = require('../middleware/authMiddleware');
 router.use(protect);
 router.get('/search', foodController.searchFoods);
 router.get('/categories', foodController.getCategories);
+router.get('/barcode/:code', foodController.lookupBarcode);
 router.post('/cache-external', foodController.cacheExternal);
 router.get('/', foodController.getFoods);
 router.get('/:id', foodController.getFoodById);

@@ -6,6 +6,7 @@ const { FOOD_CATEGORIES } = require('../config/constants');
 const { normalizeNutrition } = require('../utils/nutritionCalculator');
 const { validateFoodInput } = require('../validators/schemas');
 const { searchCombinedFoods, cacheExternalFood } = require('../services/foodService');
+const { getOpenFoodFactsByCode } = require('../services/foodProviders/openFoodFactsProvider');
 
 exports.getFoods = asyncHandler(async (req, res) => {
   const { category, mineOnly, search, limit = 100 } = req.query;
@@ -135,4 +136,29 @@ exports.deleteFood = asyncHandler(async (req, res) => {
 
   await food.deleteOne();
   res.json({ success: true, message: 'Ingredient deleted.' });
+});
+
+exports.lookupBarcode = asyncHandler(async (req, res) => {
+  const code = String(req.params.code || '').replace(/[^0-9A-Za-z_-]/g, '').trim();
+  if (!code || code.length < 4) {
+    throw new AppError('Valid barcode is required.', 400, 'VALIDATION_ERROR');
+  }
+
+  // 1. Check NutriTrack local MongoDB first
+  const localFood = await Food.findOne({
+    externalId: code,
+    $or: [{ isPublic: true }, { owner: req.user._id }],
+  }).lean();
+
+  if (localFood) {
+    return res.json({ success: true, found: true, source: 'local', food: localFood });
+  }
+
+  // 2. Fallback to Open Food Facts live lookup
+  const offFood = await getOpenFoodFactsByCode(code);
+  if (!offFood) {
+    return res.json({ success: true, found: false, barcode: code, food: null });
+  }
+
+  res.json({ success: true, found: true, source: 'openfoodfacts', food: offFood });
 });

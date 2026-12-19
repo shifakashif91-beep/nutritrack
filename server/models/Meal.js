@@ -87,6 +87,14 @@ const mealSchema = new mongoose.Schema(
       maxlength: 500,
       default: '',
     },
+    hasPhoto: {
+      type: Boolean,
+      default: false,
+    },
+    photoUpdatedAt: {
+      type: Date,
+      default: null,
+    },
   },
   { timestamps: true }
 );

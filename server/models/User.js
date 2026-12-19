@@ -88,6 +88,33 @@ const userSchema = new mongoose.Schema(
       sodium: { type: Number, min: 0, default: DEFAULT_NUTRITION_GOALS.sodium },
       waterMl: { type: Number, min: 0, default: DEFAULT_NUTRITION_GOALS.waterMl },
     },
+    preferences: {
+      language: { type: String, enum: ['en', 'ur'], default: 'en' },
+      biometricEnabled: { type: Boolean, default: false },
+      appLockTimeoutMinutes: { type: Number, min: 0, max: 60, default: 0 },
+      timezone: { type: String, default: 'UTC', trim: true },
+    },
+    notificationSettings: {
+      waterEnabled: { type: Boolean, default: true },
+      waterIntervalMinutes: { type: Number, min: 30, max: 480, default: 120 },
+      mealEnabled: { type: Boolean, default: true },
+      mealTimes: {
+        breakfast: { type: String, default: '08:30' },
+        lunch: { type: String, default: '13:30' },
+        dinner: { type: String, default: '20:00' },
+      },
+      goalProgressEnabled: { type: Boolean, default: true },
+      dailySummaryEnabled: { type: Boolean, default: true },
+      weeklySummaryEnabled: { type: Boolean, default: true },
+      achievementsEnabled: { type: Boolean, default: true },
+      dailyCheckInEnabled: { type: Boolean, default: true },
+      dailyCheckInTime: { type: String, default: '21:00' },
+    },
+    pushTokens: {
+      type: [String],
+      default: [],
+      select: false,
+    },
   },
   { timestamps: true }
 );
@@ -100,6 +127,8 @@ userSchema.methods.toSafeJSON = function () {
     role: this.role,
     profile: this.profile,
     nutritionGoals: this.nutritionGoals,
+    preferences: this.preferences,
+    notificationSettings: this.notificationSettings,
     createdAt: this.createdAt,
     updatedAt: this.updatedAt,
   };
